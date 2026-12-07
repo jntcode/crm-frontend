@@ -53,6 +53,13 @@ export const translations = {
     // Landing
     getStarted: "Get started free",
     tryDemo: "Try Demo",
+    signInLoading: "Signing in...",
+    demoLoading: "Starting demo...",
+    registerLoading: "Creating account...",
+    // Demo session
+    demoBadge: "Demo mode",
+    resetDemoData: "Reset demo data",
+    demoResetDone: "Demo data restored to its original state",
     heroTitle: "The modern CRM built for modern teams",
     heroSubtitle: "Manage contacts, close deals, and track every interaction — all in one beautiful workspace.",
     statValue1: "4-in-1",
@@ -201,6 +208,13 @@ export const translations = {
     // Landing
     getStarted: "Comece grátis",
     tryDemo: "Testar Demo",
+    signInLoading: "Entrando...",
+    demoLoading: "Iniciando demo...",
+    registerLoading: "Criando conta...",
+    // Demo session
+    demoBadge: "Modo demo",
+    resetDemoData: "Resetar dados da demo",
+    demoResetDone: "Dados da demo restaurados ao estado original",
     heroTitle: "O CRM moderno feito para equipes modernas",
     heroSubtitle: "Gerencie contatos, feche negócios e acompanhe cada interação — tudo em um espaço de trabalho bonito.",
     statValue1: "4-em-1",

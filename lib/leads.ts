@@ -1,4 +1,4 @@
-import { authFetch } from "@/lib/auth";
+import { apiErrorMessage, authFetch } from "@/lib/auth";
 import { Lead, LeadStatus } from "@/types/lead";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api";
@@ -6,8 +6,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/a
 async function getJson<T>(url: string): Promise<T> {
   const response = await authFetch(url, { method: "GET" });
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Request failed");
+    throw new Error(await apiErrorMessage(response, "Request failed"));
   }
   return response.json() as Promise<T>;
 }
@@ -32,8 +31,7 @@ export async function createLead(payload: { name: string; company: string; value
     body: JSON.stringify(payload),
   });
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Failed to create lead");
+    throw new Error(await apiErrorMessage(response, "Failed to create lead"));
   }
   return response.json();
 }
@@ -45,8 +43,7 @@ export async function updateLead(id: number, payload: { name: string; company: s
     body: JSON.stringify(payload),
   });
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Failed to update lead");
+    throw new Error(await apiErrorMessage(response, "Failed to update lead"));
   }
   return response.json();
 }
@@ -56,7 +53,6 @@ export async function deleteLead(id: number): Promise<void> {
     method: "DELETE",
   });
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Failed to delete lead");
+    throw new Error(await apiErrorMessage(response, "Failed to delete lead"));
   }
 }

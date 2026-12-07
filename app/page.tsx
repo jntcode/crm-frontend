@@ -23,6 +23,7 @@ export default function Home() {
   const router = useRouter();
   const { t } = useI18n();
   const [demoError, setDemoError] = useState("");
+  const [demoLoading, setDemoLoading] = useState(false);
   const heroRef = useRef(null);
   const statsRef = useRef(null);
   const featuresRef = useRef(null);
@@ -251,17 +252,29 @@ export default function Home() {
             </Link>
             <button
               onClick={async () => {
+                if (demoLoading) return;
                 setDemoError("");
+                setDemoLoading(true);
                 try {
                   await demoLogin();
                   router.push("/dashboard");
                 } catch (err) {
-                  setDemoError(err instanceof Error ? err.message : "Demo login failed");
+                  setDemoError(err instanceof Error && err.message ? err.message : "Demo login failed");
+                } finally {
+                  setDemoLoading(false);
                 }
               }}
-              className="inline-flex items-center justify-center rounded-xl border border-[var(--border)] px-8 py-4 text-base font-semibold text-[var(--foreground)] hover:bg-[var(--soft)] transition"
+              disabled={demoLoading}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border)] px-8 py-4 text-base font-semibold text-[var(--foreground)] transition hover:bg-[var(--soft)] disabled:cursor-not-allowed disabled:opacity-70"
             >
-              {t("tryDemo")}
+              {demoLoading ? (
+                <>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                  {t("demoLoading")}
+                </>
+              ) : (
+                t("tryDemo")
+              )}
             </button>
           </motion.div>
           {demoError ? (

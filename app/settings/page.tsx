@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ProtectedRoute } from "@/components/protected-route";
 import { useToast } from "@/components/toast";
-import { getAuthSession, setAuthSession, authFetch } from "@/lib/auth";
+import { apiErrorMessage, authFetch, endSession, getAuthSession, setAuthSession } from "@/lib/auth";
 import { AvatarUpload } from "@/components/avatar-upload";
 import { useI18n } from "@/lib/i18n/context";
 import { motion } from "framer-motion";
@@ -32,8 +32,7 @@ function SettingsContent() {
         body: JSON.stringify({ name, email }),
       });
       if (!response.ok) {
-        const message = await response.text();
-        throw new Error(message || "Profile update failed");
+        throw new Error(await apiErrorMessage(response, "Profile update failed"));
       }
       const updated = (await response.json()) as { token?: string; name: string; email: string };
       if (session) {
@@ -70,13 +69,17 @@ function SettingsContent() {
         body: JSON.stringify({ currentPassword, newPassword }),
       });
       if (!response.ok) {
-        const message = await response.text();
-        throw new Error(message || "Password change failed");
+        throw new Error(await apiErrorMessage(response, "Password change failed"));
       }
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      showToast("Password changed successfully");
+      // The backend invalidates every previously issued token on password
+      // change, so end this session too instead of letting the next request
+      // fail with a surprise 401.
+      await endSession();
+      showToast("Password changed — please sign in again");
+      window.location.assign("/login");
     } catch (err) {
       showToast(err instanceof Error && err.message ? err.message : "Failed to change password");
     } finally {

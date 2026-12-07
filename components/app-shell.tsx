@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useCallback } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/sidebar";
 import { isAuthenticated } from "@/lib/auth";
@@ -14,7 +14,14 @@ const publicPaths = ["/login", "/register", "/", "/about"];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const showSidebar = useMemo(() => !publicPaths.includes(pathname) && isAuthenticated(), [pathname]);
+  // Auth lives in localStorage, which is unavailable during SSR. Resolving the
+  // sidebar after mount keeps the server and client markup identical (no
+  // hydration mismatch) and still renders the shell as soon as the session is
+  // known. Protected routes show their own spinner during that first tick.
+  const [showSidebar, setShowSidebar] = useState(false);
+  useEffect(() => {
+    setShowSidebar(!publicPaths.includes(pathname) && isAuthenticated());
+  }, [pathname]);
   const [mobileOpen, setMobileOpen] = useState(false);
   const closeMobile = useCallback(() => setMobileOpen(false), []);
 

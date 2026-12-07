@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { endSession, getAuthSession } from "@/lib/auth";
+import { useState } from "react";
+import { endSession, getAuthSession, resetDemo } from "@/lib/auth";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { NotificationBell } from "@/components/notifications";
+import { useToast } from "@/components/toast";
 import { useI18n } from "@/lib/i18n/context";
 
 const navItems = [
@@ -30,11 +32,26 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
   const router = useRouter();
   const session = getAuthSession();
   const { t } = useI18n();
+  const { showToast } = useToast();
+  const [resettingDemo, setResettingDemo] = useState(false);
 
   function handleLogout() {
     void endSession().finally(() => {
       router.push("/login");
     });
+  }
+
+  async function handleResetDemo() {
+    if (resettingDemo) return;
+    setResettingDemo(true);
+    try {
+      await resetDemo();
+      showToast(t("demoResetDone"));
+    } catch (err) {
+      showToast(err instanceof Error && err.message ? err.message : "Could not reset the demo");
+    } finally {
+      setResettingDemo(false);
+    }
   }
 
   function handleNavClick() {
@@ -105,7 +122,25 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
           <span className="text-[10px] text-[var(--muted)] ml-1">by Jhonata Rusaffa</span>
         </div>
         {session && (
-          <p className="px-3 text-xs text-[var(--muted)] truncate">{session.name}</p>
+          <div className="flex items-center gap-2 px-3">
+            <p className="truncate text-xs text-[var(--muted)]">{session.name}</p>
+            {session.demo && (
+              <span className="rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--accent)]">
+                {t("demoBadge")}
+              </span>
+            )}
+          </div>
+        )}
+        {session?.demo && (
+          <button
+            onClick={() => { void handleResetDemo(); }}
+            disabled={resettingDemo}
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-[var(--muted)] transition hover:bg-[var(--soft)] hover:text-[var(--foreground)] disabled:cursor-not-allowed disabled:opacity-60"
+            title={t("resetDemoData")}
+          >
+            <span className="text-sm">{resettingDemo ? "⏳" : "↺"}</span>
+            {resettingDemo ? t("demoLoading") : t("resetDemoData")}
+          </button>
         )}
         <button
           onClick={() => { handleLogout(); handleNavClick(); }}

@@ -94,7 +94,16 @@ API available at [http://localhost:8080/api](http://localhost:8080/api)
 - **Password:** secret123
 
 The backend seeds this account only in the `dev` profile. In production there
-is no shared account — register your own or configure the demo env vars below.
+is no shared account — register your own, or use **Explore Demo** (see below).
+
+### Explore Demo
+
+The landing page and login page both offer a credential-free demo. It calls
+`POST /api/auth/demo`, which creates/resets the shared `demo@example.com`
+account **on the backend** and returns a session token — no secrets ship in the
+JS bundle and no environment variables are required. Demo sessions are
+read-only for account settings and isolated from real users' data; visitors can
+reset the sample data from the sidebar.
 
 ## Environment Variables (frontend)
 
@@ -104,8 +113,6 @@ Copy `.env.example` to `.env.local`. All values are optional.
 |----------|-------------|
 | `NEXT_PUBLIC_API_URL` | Backend base URL (default `http://localhost:8080/api`) |
 | `NEXT_PUBLIC_AUTH_API_URL` | Auth base URL (default `http://localhost:8080/api/auth`) |
-| `NEXT_PUBLIC_DEMO_EMAIL` | Demo account email — enables the "Try Demo" button |
-| `NEXT_PUBLIC_DEMO_PASSWORD` | Demo account password (must match a real backend account) |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Shows the Google Sign-In button on the login page |
 | `NEXT_PUBLIC_EMAILJS_SERVICE_ID` | EmailJS service — enables real "Send & log" |
 | `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID` | EmailJS template |
@@ -131,6 +138,8 @@ toasts, validation). CI runs lint, tests, and a production build.
 |--------|----------|-------------|
 | POST | `/api/auth/login` | Login with email/password |
 | POST | `/api/auth/register` | Register new user |
+| POST | `/api/auth/demo` | Enter demo (creates/seeds demo account, returns token) |
+| POST | `/api/auth/demo/reset` | Reset demo data (requires demo token) |
 | GET/POST | `/api/customers` | List/Create customers |
 | GET/PUT/DELETE | `/api/customers/:id` | Read/Update/Delete customer |
 | GET/POST | `/api/leads` | List/Create leads |

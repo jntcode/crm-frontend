@@ -14,13 +14,17 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  // Which action is in flight ("login" | "demo" | "google"), or null.
+  // Shared across buttons so a second submission can't fire while one runs,
+  // but each button only shows its own loading label.
+  const [submitting, setSubmitting] = useState<null | "login" | "demo" | "google">(null);
+  const isSubmitting = submitting !== null;
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    setIsSubmitting(true);
+    setSubmitting("login");
 
     try {
       const session = await loginUser({ email, password });
@@ -33,20 +37,20 @@ export default function LoginPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sign in");
     } finally {
-      setIsSubmitting(false);
+      setSubmitting(null);
     }
   }
 
   async function handleDemoLogin() {
     setError("");
-    setIsSubmitting(true);
+    setSubmitting("demo");
     try {
       await demoLogin();
       router.push("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Demo login failed");
     } finally {
-      setIsSubmitting(false);
+      setSubmitting(null);
     }
   }
 
@@ -126,7 +130,7 @@ export default function LoginPage() {
           </div>
 
           {error ? (
-            <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-sm text-rose-300">
+            <div role="alert" className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-sm text-rose-300">
               {error}
             </div>
           ) : null}
@@ -136,7 +140,14 @@ export default function LoginPage() {
             disabled={isSubmitting}
             className="w-full rounded-xl bg-[var(--button)] px-4 py-3.5 text-sm font-bold text-[var(--button-text)] shadow-[0_8px_30px_var(--accent-glow)] transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
           >
-            {isSubmitting ? "..." : t("login")}
+            {submitting === "login" ? (
+              <span className="inline-flex items-center justify-center gap-2">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                {t("signInLoading")}
+              </span>
+            ) : (
+              t("login")
+            )}
           </button>
 
           <button
@@ -145,7 +156,14 @@ export default function LoginPage() {
             disabled={isSubmitting}
             className="w-full rounded-xl border-2 border-[var(--border)] bg-[var(--soft)] px-4 py-3 text-sm font-semibold text-[var(--foreground)] transition hover:border-[var(--accent)]/40 hover:bg-[var(--soft-strong)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
           >
-            {t("tryDemo")}
+            {submitting === "demo" ? (
+              <span className="inline-flex items-center justify-center gap-2">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                {t("demoLoading")}
+              </span>
+            ) : (
+              t("tryDemo")
+            )}
           </button>
 
           {googleClientId && (
@@ -160,12 +178,14 @@ export default function LoginPage() {
               </div>
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={async () => {
                   const w = window as unknown as Record<string, unknown> & { google?: Record<string, unknown> };
                   if (typeof window === "undefined" || !w.google) {
-                    alert("Google SDK not loaded. Set NEXT_PUBLIC_GOOGLE_CLIENT_ID.");
+                    setError("Google Sign-In could not load. Please try again or use email and password.");
                     return;
                   }
+                  setError("");
                   try {
                     const google = w.google as Record<string, unknown>;
                     const accounts = google.accounts as Record<string, unknown>;
@@ -185,11 +205,14 @@ export default function LoginPage() {
                       await startSession(session);
                       router.push("/dashboard");
                     }
-                  } catch {
-                    // User cancelled or error
+                  } catch (err) {
+                    // Includes configuration/validation failures from the
+                    // backend (e.g. Google sign-in not configured) so the user
+                    // sees a real message instead of a silent no-op.
+                    setError(err instanceof Error && err.message ? err.message : "Google sign-in failed");
                   }
                 }}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--soft)] px-4 py-3 text-sm font-semibold text-[var(--foreground)] transition hover:border-[var(--accent)]/40 hover:bg-[var(--soft-strong)] active:scale-[0.98] flex items-center justify-center gap-2"
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--soft)] px-4 py-3 text-sm font-semibold text-[var(--foreground)] transition hover:border-[var(--accent)]/40 hover:bg-[var(--soft-strong)] active:scale-[0.98] flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-70"
               >
                 <svg className="w-4 h-4" viewBox="0 0 24 24">
                   <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"/>

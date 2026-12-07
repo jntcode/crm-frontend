@@ -1,4 +1,4 @@
-import { authFetch } from "@/lib/auth";
+import { apiErrorMessage, authFetch } from "@/lib/auth";
 import { Email } from "@/types/email";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api";
@@ -17,8 +17,7 @@ export async function createEmail(payload: {
     body: JSON.stringify(payload),
   });
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Failed to send email");
+    throw new Error(await apiErrorMessage(response, "Failed to send email"));
   }
   return response.json();
 }
@@ -28,7 +27,6 @@ export async function deleteEmail(id: number): Promise<void> {
     method: "DELETE",
   });
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Failed to delete email");
+    throw new Error(await apiErrorMessage(response, "Failed to delete email"));
   }
 }

@@ -1,4 +1,4 @@
-import { authFetch } from "@/lib/auth";
+import { apiErrorMessage, authFetch } from "@/lib/auth";
 import { Task } from "@/types/activity";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api";
@@ -6,8 +6,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/a
 async function getJson<T>(url: string): Promise<T> {
   const response = await authFetch(url, { method: "GET" });
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Request failed");
+    throw new Error(await apiErrorMessage(response, "Request failed"));
   }
   return response.json() as Promise<T>;
 }
@@ -39,8 +38,7 @@ export async function createTask(payload: {
     body: JSON.stringify(payload),
   });
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Failed to create task");
+    throw new Error(await apiErrorMessage(response, "Failed to create task"));
   }
   return response.json();
 }
@@ -52,8 +50,7 @@ export async function updateTask(id: number, payload: Partial<Task>): Promise<Ta
     body: JSON.stringify(payload),
   });
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Failed to update task");
+    throw new Error(await apiErrorMessage(response, "Failed to update task"));
   }
   return response.json();
 }
@@ -63,7 +60,6 @@ export async function deleteTask(id: number): Promise<void> {
     method: "DELETE",
   });
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Failed to delete task");
+    throw new Error(await apiErrorMessage(response, "Failed to delete task"));
   }
 }

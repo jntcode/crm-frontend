@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ProtectedRoute } from "@/components/protected-route";
 import { useToast } from "@/components/toast";
 import { exportToCSV } from "@/lib/csv";
@@ -20,6 +20,7 @@ import {
   DragOverlay,
   closestCenter,
   PointerSensor,
+  useDroppable,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
@@ -91,6 +92,24 @@ function LeadCardOverlay({ lead }: { lead: Lead }) {
   );
 }
 
+/**
+ * A pipeline column registered as a dnd-kit droppable. Without this the
+ * `column-<STATUS>` drop targets in the drag handlers never matched: drops
+ * landing on column padding or on an empty column resolved to the nearest
+ * card instead, which could be in a different column.
+ */
+function PipelineColumn({ status, children }: { status: LeadStatus; children: React.ReactNode }) {
+  const { setNodeRef } = useDroppable({ id: `column-${status}` });
+  return (
+    <div
+      ref={setNodeRef}
+      className="min-h-[420px] rounded-2xl border border-[var(--border)] bg-[var(--panel)] p-3 shadow-[0_10px_25px_var(--shadow)]"
+    >
+      {children}
+    </div>
+  );
+}
+
 export default function LeadsPage() {
   const { showToast } = useToast();
   const { t } = useI18n();
@@ -98,6 +117,11 @@ export default function LeadsPage() {
   const [showForm, setShowForm] = useState(false);
   const [activeLead, setActiveLead] = useState<Lead | null>(null);
   const [localLeads, setLocalLeads] = useState<Lead[]>([]);
+  // Status of the dragged lead as it was before any optimistic drag-over
+  // update. handleDragOver rewrites the lead's status in localLeads, which
+  // re-renders the card and refreshes dnd-kit's live data ref — comparing
+  // against that ref at drag end would always see "no change" and skip the PUT.
+  const originalStatusRef = useRef<LeadStatus | null>(null);
 
   const { data: serverLeads = [], isLoading } = useQuery<Lead[]>({
     queryKey: ["leads"],
@@ -122,9 +146,17 @@ export default function LeadsPage() {
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: number; data: LeadFormData & { status: LeadStatus } }) =>
       updateLead(id, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["leads"] });
+    onSuccess: async () => {
+      // Wait for the refetch before dropping the optimistic rows, so the card
+      // doesn't visibly snap back to its old column while the PUT is in flight.
+      await queryClient.invalidateQueries({ queryKey: ["leads"] });
+      setLocalLeads([]);
       showToast(t("status") + " updated");
+    },
+    onError: (err) => {
+      // Revert to the server's truth and tell the user why.
+      setLocalLeads([]);
+      showToast(err instanceof Error && err.message ? err.message : "Failed to update lead", "error");
     },
   });
 
@@ -146,6 +178,7 @@ export default function LeadsPage() {
   function handleDragStart(event: DragStartEvent) {
     const lead = event.active.data.current?.lead as Lead;
     setActiveLead(lead);
+    originalStatusRef.current = lead?.status ?? null;
   }
 
   function handleDragOver(event: DragOverEvent) {
@@ -179,29 +212,45 @@ export default function LeadsPage() {
 
   function handleDragEnd(event: DragEndEvent) {
     setActiveLead(null);
-    setLocalLeads([]);
 
     const { active, over } = event;
-    if (!over) return;
+    const originalStatus = originalStatusRef.current;
+    originalStatusRef.current = null;
 
     const activeLeadData = active.data.current?.lead as Lead;
-    const overId = over.id as string;
-
-    let newStatus: LeadStatus;
-    if (overId.startsWith("column-")) {
-      newStatus = overId.replace("column-", "") as LeadStatus;
-    } else {
-      const overLeadData = over.data.current?.lead as Lead;
-      if (!overLeadData) return;
-      newStatus = overLeadData.status;
+    let newStatus: LeadStatus | null = null;
+    if (over && activeLeadData) {
+      const overId = over.id as string;
+      if (overId.startsWith("column-")) {
+        newStatus = overId.replace("column-", "") as LeadStatus;
+      } else {
+        const overLeadData = over.data.current?.lead as Lead;
+        if (overLeadData) newStatus = overLeadData.status;
+      }
     }
 
-    if (activeLeadData.status !== newStatus) {
-      updateMutation.mutate({
-        id: activeLeadData.id,
-        data: { name: activeLeadData.name, company: activeLeadData.company, value: activeLeadData.value, status: newStatus },
-      });
+    // No status change (or dropped outside any target): discard the optimistic
+    // rows immediately. Otherwise keep them on screen until the mutation
+    // settles so the card doesn't snap back to its old column mid-request.
+    if (!newStatus || !originalStatus || originalStatus === newStatus) {
+      setLocalLeads([]);
+      return;
     }
+
+    // Compare against the status captured at drag start: the drag-over
+    // handler has already optimistically applied newStatus to the live data.
+    updateMutation.mutate({
+      id: activeLeadData.id,
+      data: { name: activeLeadData.name, company: activeLeadData.company, value: activeLeadData.value, status: newStatus },
+    });
+  }
+
+  function handleDragCancel() {
+    // Escape / pointercancel: dnd-kit fires this instead of dragEnd.
+    // Discard the optimistic rows and the drag snapshot.
+    originalStatusRef.current = null;
+    setActiveLead(null);
+    setLocalLeads([]);
   }
 
   return (
@@ -265,12 +314,13 @@ export default function LeadsPage() {
               onDragStart={handleDragStart}
               onDragOver={handleDragOver}
               onDragEnd={handleDragEnd}
+              onDragCancel={handleDragCancel}
             >
               <section className="grid grid-cols-1 gap-4 xl:grid-cols-6">
                 {leadStatusOrder.map((status) => {
                   const filteredLeads = leads.filter((lead) => lead.status === status);
                   return (
-                    <div key={status} className="min-h-[420px] rounded-2xl border border-[var(--border)] bg-[var(--panel)] p-3 shadow-[0_10px_25px_var(--shadow)]">
+                    <PipelineColumn key={status} status={status}>
                       <div className="mb-4 flex items-center justify-between px-2">
                         <div className="flex items-center gap-2">
                           <span className={`inline-flex rounded-full border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] ${statusStyles[status]}`}>
@@ -292,7 +342,7 @@ export default function LeadsPage() {
                           )}
                         </div>
                       </SortableContext>
-                    </div>
+                    </PipelineColumn>
                   );
                 })}
               </section>

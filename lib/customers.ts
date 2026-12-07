@@ -1,4 +1,4 @@
-import { authFetch } from "@/lib/auth";
+import { apiErrorMessage, authFetch } from "@/lib/auth";
 import { Customer } from "@/types/customer";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api";
@@ -7,8 +7,7 @@ async function getJson<T>(url: string): Promise<T> {
   const response = await authFetch(url, { method: "GET" });
 
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Request failed");
+    throw new Error(await apiErrorMessage(response, "Request failed"));
   }
 
   return response.json() as Promise<T>;
@@ -26,8 +25,7 @@ export async function createCustomer(payload: Partial<Customer>): Promise<Custom
   });
 
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Failed to create contact");
+    throw new Error(await apiErrorMessage(response, "Failed to create contact"));
   }
 
   return response.json();
@@ -41,8 +39,7 @@ export async function updateCustomer(id: number, payload: Partial<Customer>): Pr
   });
 
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Failed to update contact");
+    throw new Error(await apiErrorMessage(response, "Failed to update contact"));
   }
 
   return response.json();
@@ -54,7 +51,6 @@ export async function deleteCustomer(id: number): Promise<void> {
   });
 
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Failed to delete contact");
+    throw new Error(await apiErrorMessage(response, "Failed to delete contact"));
   }
 }

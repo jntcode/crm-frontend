@@ -5,13 +5,12 @@ export type AuthSession = {
   name: string;
   email: string;
   userId?: number;
+  /** True when the session belongs to the shared public demo account. */
+  demo?: boolean;
 };
 
 const AUTH_STORAGE_KEY = "crm-auth";
 const AUTH_API_BASE_URL = process.env.NEXT_PUBLIC_AUTH_API_URL ?? "http://localhost:8080/api/auth";
-
-const DEMO_EMAIL = process.env.NEXT_PUBLIC_DEMO_EMAIL ?? "";
-const DEMO_PASSWORD = process.env.NEXT_PUBLIC_DEMO_PASSWORD ?? "";
 
 /**
  * Local storage keys that hold data belonging to the signed-in user. Theme and
@@ -24,8 +23,38 @@ export const USER_SCOPED_STORAGE_KEYS = [
   "crm-avatar",
 ] as const;
 
-export function isDemoConfigured(): boolean {
-  return Boolean(DEMO_EMAIL && DEMO_PASSWORD);
+export function isDemoSession(session: AuthSession | null = getAuthSession()): boolean {
+  return Boolean(session?.demo);
+}
+
+/**
+ * Turns an API error response into a message that is safe and readable to
+ * show to a person. Understands the backend's error shapes:
+ *   {"error": "message"}
+ *   {"error": "Validation failed", "fields": {"name": "Name is required"}}
+ * and falls back to the raw body only when it is not JSON, so users never see
+ * a raw `{"error": ...}` blob in the UI.
+ */
+export async function apiErrorMessage(response: Response, fallback: string): Promise<string> {
+  let text = "";
+  try {
+    text = await response.text();
+  } catch {
+    return fallback;
+  }
+  if (!text) return fallback;
+
+  try {
+    const parsed = JSON.parse(text) as { error?: unknown; fields?: Record<string, unknown> };
+    const fieldMessages = parsed.fields
+      ? Object.values(parsed.fields).filter((v): v is string => typeof v === "string" && v.length > 0)
+      : [];
+    if (fieldMessages.length > 0) return fieldMessages.join(", ");
+    if (typeof parsed.error === "string" && parsed.error.length > 0) return parsed.error;
+  } catch {
+    // Not a JSON body — use it as-is below.
+  }
+  return text;
 }
 
 /**
@@ -69,6 +98,9 @@ export async function endSession(): Promise<void> {
   await clearUserScopedState();
 }
 
+/** Ensures parallel 401 responses only trigger a single redirect to /login. */
+let redirectingToLogin = false;
+
 export async function authFetch(url: string, options: RequestInit = {}) {
   const session = getAuthSession();
   const headers = new Headers(options.headers || {});
@@ -80,8 +112,15 @@ export async function authFetch(url: string, options: RequestInit = {}) {
   const response = await fetch(url, { ...options, headers });
 
   if (response.status === 401 && session?.token) {
+    // The token expired or was revoked: drop the session exactly once and
+    // return to the login screen (several parallel queries may 401 together).
     await endSession();
-    if (typeof window !== "undefined") {
+    if (
+      typeof window !== "undefined" &&
+      !redirectingToLogin &&
+      !window.location.pathname.startsWith("/login")
+    ) {
+      redirectingToLogin = true;
       window.location.assign("/login");
     }
   }
@@ -126,8 +165,7 @@ export async function registerUser(payload: { name: string; email: string; passw
   });
 
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(error || "Registration failed");
+    throw new Error(await apiErrorMessage(response, "Registration failed"));
   }
 
   return (await response.json()) as AuthSession;
@@ -143,8 +181,7 @@ export async function loginUser(payload: { email: string; password: string }) {
   });
 
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(error || "Login failed");
+    throw new Error(await apiErrorMessage(response, "Login failed"));
   }
 
   return (await response.json()) as AuthSession;
@@ -157,36 +194,46 @@ export async function googleLogin(idToken: string): Promise<AuthSession> {
     body: JSON.stringify({ idToken }),
   });
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(error || "Google login failed");
+    throw new Error(await apiErrorMessage(response, "Google login failed"));
   }
   return (await response.json()) as AuthSession;
 }
 
 /**
- * Signs in with the demo account configured via NEXT_PUBLIC_DEMO_EMAIL /
- * NEXT_PUBLIC_DEMO_PASSWORD. Throws when demo credentials are not configured
- * for this environment or when the backend rejects them. Never fabricates a
- * session client-side.
+ * Enters the public demo. The backend owns the demo account: it creates the
+ * account and its sample dataset on first use and returns a normal session,
+ * so no credentials are ever shipped in the frontend bundle.
  */
 export async function demoLogin(): Promise<void> {
-  if (!isDemoConfigured()) {
-    throw new Error("Demo login is not configured in this environment.");
+  const response = await fetch(`${AUTH_API_BASE_URL}/demo`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+
+  if (!response.ok) {
+    throw new Error(await apiErrorMessage(response, "Demo login failed"));
   }
 
-  try {
-    const session = await loginUser({ email: DEMO_EMAIL, password: DEMO_PASSWORD });
-    await startSession(session);
-  } catch (loginError) {
-    try {
-      const session = await registerUser({
-        name: "Demo User",
-        email: DEMO_EMAIL,
-        password: DEMO_PASSWORD,
-      });
-      await startSession(session);
-    } catch {
-      throw loginError instanceof Error ? loginError : new Error("Demo login failed");
-    }
+  const session = (await response.json()) as AuthSession;
+  await startSession(session);
+}
+
+/**
+ * Restores the demo to its pristine seeded dataset. Only the demo session
+ * itself may call this; a real account receives a 403 from the backend.
+ */
+export async function resetDemo(): Promise<void> {
+  const response = await authFetch(`${AUTH_API_BASE_URL}/demo/reset`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+
+  if (!response.ok) {
+    throw new Error(await apiErrorMessage(response, "Could not reset the demo"));
   }
+
+  const session = (await response.json()) as AuthSession;
+  await startSession(session);
 }

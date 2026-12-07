@@ -1,4 +1,4 @@
-import { authFetch } from "@/lib/auth";
+import { apiErrorMessage, authFetch } from "@/lib/auth";
 import { DashboardStats, PipelineBreakdown, RevenuePoint } from "@/types/email";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api";
@@ -9,8 +9,7 @@ export async function apiFetch<T>(url: string, retries = 2): Promise<T> {
     try {
       const response = await authFetch(url);
       if (!response.ok) {
-        const message = await response.text();
-        throw new Error(message || `Request failed (${response.status})`);
+        throw new Error(await apiErrorMessage(response, `Request failed (${response.status})`));
       }
       return response.json() as Promise<T>;
     } catch (err) {

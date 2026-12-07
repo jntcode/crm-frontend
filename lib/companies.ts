@@ -1,4 +1,4 @@
-import { authFetch } from "@/lib/auth";
+import { apiErrorMessage, authFetch } from "@/lib/auth";
 import { Company } from "@/types/company";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api";
@@ -6,8 +6,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/a
 async function getJson<T>(url: string): Promise<T> {
   const response = await authFetch(url, { method: "GET" });
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Request failed");
+    throw new Error(await apiErrorMessage(response, "Request failed"));
   }
   return response.json() as Promise<T>;
 }
@@ -23,8 +22,7 @@ export async function createCompany(payload: { name: string; industry: string })
     body: JSON.stringify(payload),
   });
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Failed to create company");
+    throw new Error(await apiErrorMessage(response, "Failed to create company"));
   }
   return response.json();
 }
@@ -36,8 +34,7 @@ export async function updateCompany(id: number, payload: { name: string; industr
     body: JSON.stringify(payload),
   });
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Failed to update company");
+    throw new Error(await apiErrorMessage(response, "Failed to update company"));
   }
   return response.json();
 }
@@ -47,7 +44,6 @@ export async function deleteCompany(id: number): Promise<void> {
     method: "DELETE",
   });
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Failed to delete company");
+    throw new Error(await apiErrorMessage(response, "Failed to delete company"));
   }
 }
