@@ -200,16 +200,46 @@ export async function googleLogin(idToken: string): Promise<AuthSession> {
 }
 
 /**
+ * How long the public demo waits for the backend before giving up.
+ *
+ * <p>Long enough to ride out a cold start of the hosted backend (the Render
+ * free plan spins down when idle), but bounded so the button can never spin
+ * forever when the backend is unreachable.</p>
+ */
+const DEMO_REQUEST_TIMEOUT_MS = 45_000;
+
+/**
  * Enters the public demo. The backend owns the demo account: it creates the
  * account and its sample dataset on first use and returns a normal session,
  * so no credentials are ever shipped in the frontend bundle.
+ *
+ * <p>The request is aborted after {@link DEMO_REQUEST_TIMEOUT_MS} and any
+ * transport failure is turned into a readable message, so the button's
+ * loading state always settles — a dead or cold backend shows an error the
+ * visitor can retry instead of an endless spinner.</p>
  */
 export async function demoLogin(): Promise<void> {
-  const response = await fetch(`${AUTH_API_BASE_URL}/demo`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({}),
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DEMO_REQUEST_TIMEOUT_MS);
+
+  let response: Response;
+  try {
+    response = await fetch(`${AUTH_API_BASE_URL}/demo`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+      signal: controller.signal,
+    });
+  } catch {
+    // Never surface a raw "Failed to fetch" to a visitor.
+    throw new Error(
+      controller.signal.aborted
+        ? "The demo is taking longer than expected to start. Please try again."
+        : "Could not reach the demo server. Please try again in a moment."
+    );
+  } finally {
+    clearTimeout(timer);
+  }
 
   if (!response.ok) {
     throw new Error(await apiErrorMessage(response, "Demo login failed"));

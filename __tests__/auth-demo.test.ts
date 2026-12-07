@@ -78,6 +78,42 @@ describe("demo session", () => {
     expect(getAuthSession()).toBeNull();
   });
 
+  test("demoLogin reports a friendly error when the backend cannot be reached", async () => {
+    // Simulates a dead/hostile network: fetch rejects instead of answering.
+    global.fetch = jest.fn().mockRejectedValue(new TypeError("Failed to fetch")) as unknown as typeof fetch;
+
+    await expect(demoLogin()).rejects.toThrow("Could not reach the demo server");
+    expect(getAuthSession()).toBeNull();
+  });
+
+  test("demoLogin aborts a request that never answers so the spinner stops", async () => {
+    jest.useFakeTimers();
+    try {
+      const fetchMock = jest.fn((_url: string, options: { signal?: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          // A backend that accepts the connection but never responds.
+          options.signal?.addEventListener("abort", () =>
+            reject(new DOMException("The operation was aborted.", "AbortError"))
+          );
+        })
+      );
+      global.fetch = fetchMock as unknown as typeof fetch;
+
+      const pending = demoLogin();
+      const assertion = expect(pending).rejects.toThrow("taking longer than expected");
+
+      // Reach past DEMO_REQUEST_TIMEOUT_MS so the abort fires.
+      await jest.advanceTimersByTimeAsync(45_000);
+      await assertion;
+
+      // The request must carry an abort signal at all times.
+      expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+      expect(getAuthSession()).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test("resetDemo sends the bearer token and stores the fresh session", async () => {
     setAuthSession({ token: "demo-token", name: "Demo User", email: "demo@example.com", demo: true });
     const fetchMock = jest.fn().mockResolvedValue(
